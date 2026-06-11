@@ -1,0 +1,254 @@
+qc.reset(18);
+qc.write(0);
+
+var x1 = 0x1;        // アリスが犯人
+var x2 = 0x2;        // ボブが犯人
+var x3 = 0x4;        // カルロスが犯人
+
+var y1 = 0x8;        // アリスが正直
+var y2 = 0x10;       // ボブが正直
+var y3 = 0x20;       // カルロスが正直
+
+var comment1 = 0x40;   // アリス証言
+var comment2 = 0x80;   // ボブ証言
+var comment3 = 0x100;  // カルロス証言
+
+var result = 0x200;
+
+var culprit_one = 0x400; // 犯人が1人
+var honest_one  = 0x800; // 正直者が1人
+
+qint.new(1, 'アリスが犯人(x1)');
+qint.new(1, 'ボブが犯人(x2)');
+qint.new(1, 'カルロスが犯人(x3)');
+
+qint.new(1, 'アリスが正直(y1)');
+qint.new(1, 'ボブが正直(y2)');
+qint.new(1, 'カルロスが正直(y3)');
+
+qint.new(1, 'アリス証言');
+qint.new(1, 'ボブ証言');
+qint.new(1, 'カルロス証言');
+
+qint.new(1, '結果');
+qint.new(1, '犯人1人');
+qint.new(1, '正直1人');
+
+qc.had(x1 | x2 | x3 | y1 | y2 | y3);
+
+oracle();
+mirror();
+oracle();
+mirror();
+
+qc.read(x1 | x2 | x3 | y1 | y2 | y3 | result);
+
+function mirror(){
+    qc.had(x1 | x2 | x3 | y1 | y2 | y3);
+    qc.not(x1 | x2 | x3 | y1 | y2 | y3);
+    qc.cz(x1 | x2 | x3 | y1 | y2 | y3);
+    qc.not(x1 | x2 | x3 | y1 | y2 | y3);
+    qc.had(x1 | x2 | x3 | y1 | y2 | y3);
+}
+
+function oracle() {
+
+    // 犯人は1人
+    // culprit_one = 1 となるのは、
+    // x1,x2,x3 のうち1つだけが1のとき
+    qc.label('犯人1人');
+
+    // アリスだけ犯人：x1=1, x2=0, x3=0
+    qc.not(x2 | x3);
+    qc.cnot(culprit_one, x1 | x2 | x3);
+    qc.not(x2 | x3);
+
+    // ボブだけ犯人：x1=0, x2=1, x3=0
+    qc.not(x1 | x3);
+    qc.cnot(culprit_one, x1 | x2 | x3);
+    qc.not(x1 | x3);
+
+    // カルロスだけ犯人：x1=0, x2=0, x3=1
+    qc.not(x1 | x2);
+    qc.cnot(culprit_one, x1 | x2 | x3);
+    qc.not(x1 | x2);
+
+    qc.label('');
+    qc.nop();
+
+
+    // 正直者は1人
+    // honest_one = 1 となるのは、
+    // y1,y2,y3 のうち1つだけが1のとき
+    qc.label('正直者1人');
+
+    // アリスだけ正直：y1=1, y2=0, y3=0
+    qc.not(y2 | y3);
+    qc.cnot(honest_one, y1 | y2 | y3);
+    qc.not(y2 | y3);
+
+    // ボブだけ正直：y1=0, y2=1, y3=0
+    qc.not(y1 | y3);
+    qc.cnot(honest_one, y1 | y2 | y3);
+    qc.not(y1 | y3);
+
+    // カルロスだけ正直：y1=0, y2=0, y3=1
+    qc.not(y1 | y2);
+    qc.cnot(honest_one, y1 | y2 | y3);
+    qc.not(y1 | y2);
+
+    qc.label('');
+    qc.nop();
+
+
+    // アリスの証言
+    // アリス「アリスが犯人」
+    // comment1 = x1
+    qc.label('アリス証言');
+    qc.cnot(comment1, x1);
+    qc.label('');
+    qc.nop();
+
+
+    // ボブの証言
+    // ボブ「ボブは犯人じゃない」
+    // comment2 = NOT x2
+    qc.label('ボブ証言');
+    qc.not(x2);
+    qc.cnot(comment2, x2);
+    qc.not(x2);
+    qc.label('');
+    qc.nop();
+
+
+    // カルロスの証言
+    // カルロス「アリスはうそつき」
+    // comment3 = NOT y1
+    qc.label('カルロス証言');
+    qc.not(y1);
+    qc.cnot(comment3, y1);
+    qc.not(y1);
+    qc.label('');
+    qc.nop();
+
+
+    // 証言と正直者の関係を確認
+    // 正直者なら証言は真、うそつきなら証言は偽
+    // comment XOR y = 0 なら矛盾なし
+    qc.label('証言と正直の一致');
+
+    qc.cnot(comment1, y1); // comment1 = comment1 XOR y1
+    qc.cnot(comment2, y2); // comment2 = comment2 XOR y2
+    qc.cnot(comment3, y3); // comment3 = comment3 XOR y3
+
+    qc.label('');
+    qc.nop();
+
+
+    // 条件を満たす状態に印を付ける
+    //
+    // 条件：
+    // culprit_one = 1
+    // honest_one  = 1
+    // comment1 = 0
+    // comment2 = 0
+    // comment3 = 0
+    //
+    // qc.cz は全部1のときに反応するので、
+    // comment1, comment2, comment3 を一時的に反転する。
+    qc.label('条件成立');
+
+    qc.not(comment1 | comment2 | comment3);
+    qc.not(result);
+
+    qc.cz(
+        result |
+        culprit_one |
+        honest_one |
+        comment1 |
+        comment2 |
+        comment3
+    );
+
+    qc.not(result);
+    qc.not(comment1 | comment2 | comment3);
+
+    qc.label('');
+    qc.nop();
+
+
+    // 証言と正直者の関係を戻す
+    qc.label('証言と正直の一致を戻す');
+
+    qc.cnot(comment3, y3);
+    qc.cnot(comment2, y2);
+    qc.cnot(comment1, y1);
+
+    qc.label('');
+    qc.nop();
+
+
+    // カルロスの証言を戻す
+    qc.label('カルロス証言を戻す');
+    qc.not(y1);
+    qc.cnot(comment3, y1);
+    qc.not(y1);
+    qc.label('');
+    qc.nop();
+
+
+    // ボブの証言を戻す
+    qc.label('ボブ証言を戻す');
+    qc.not(x2);
+    qc.cnot(comment2, x2);
+    qc.not(x2);
+    qc.label('');
+    qc.nop();
+
+
+    // アリスの証言を戻す
+    qc.label('アリス証言を戻す');
+    qc.cnot(comment1, x1);
+    qc.label('');
+    qc.nop();
+
+
+    // 正直者1人を戻す
+    qc.label('正直者1人を戻す');
+
+    qc.not(y1 | y2);
+    qc.cnot(honest_one, y1 | y2 | y3);
+    qc.not(y1 | y2);
+
+    qc.not(y1 | y3);
+    qc.cnot(honest_one, y1 | y2 | y3);
+    qc.not(y1 | y3);
+
+    qc.not(y2 | y3);
+    qc.cnot(honest_one, y1 | y2 | y3);
+    qc.not(y2 | y3);
+
+    qc.label('');
+    qc.nop();
+
+
+    // 犯人1人を戻す
+    qc.label('犯人1人を戻す');
+
+    qc.not(x1 | x2);
+    qc.cnot(culprit_one, x1 | x2 | x3);
+    qc.not(x1 | x2);
+
+    qc.not(x1 | x3);
+    qc.cnot(culprit_one, x1 | x2 | x3);
+    qc.not(x1 | x3);
+
+    qc.not(x2 | x3);
+    qc.cnot(culprit_one, x1 | x2 | x3);
+    qc.not(x2 | x3);
+
+    qc.label('');
+    qc.nop();
+}
+
+// qc.read(x1 | x2 | x3 | y1 | y2 | y3 | result);
